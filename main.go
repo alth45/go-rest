@@ -5,6 +5,7 @@ import (
 	"log"
 	"net/http"
 
+	"book-api/config"
 	"book-api/db"
 	"book-api/internal/handler"
 	"book-api/internal/repository"
@@ -14,25 +15,33 @@ import (
 )
 
 func main() {
-	// Layer 1: DB
-	database := db.Connect("postgres://postgres:12345@localhost:5432/go")
+	// Load config dari .env
+	cfg := config.Load()
+
+	// Migration
+	db.RunMigrations(cfg.DB.DSN())
+
+	// Connect DB
+	database := db.Connect(cfg.DB.DSN())
 	defer database.Close()
 
-	// Layer 2: Repository (implements domain interface)
+	// Repositories
 	bookRepo := repository.NewBookRepository(database)
 	userRepo := repository.NewUserRepository(database)
 
-	// Layer 3: UseCase (implements domain interface)
+	// UseCases
 	bookUC := usecase.NewBookUseCase(bookRepo)
 	authUC := usecase.NewAuthUseCase(userRepo)
 
-	// Layer 4: Handler
+	// Handlers
 	bookHandler := handler.NewBookHandler(bookUC)
 	authHandler := handler.NewAuthHandler(authUC)
 
-	// Router + Middleware
+	// Router
 	mux := router.NewRouter(bookHandler, authHandler)
 
-	fmt.Println("Server running on http://localhost:8080")
-	log.Fatal(http.ListenAndServe(":8080", middleware.Logger(mux)))
+	// Start server
+	addr := ":" + cfg.App.Port
+	fmt.Printf("Server running on http://localhost%s\n", addr)
+	log.Fatal(http.ListenAndServe(addr, middleware.Logger(mux)))
 }
